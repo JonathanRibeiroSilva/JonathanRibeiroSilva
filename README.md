@@ -135,72 +135,66 @@ into play.
 
 ## `03` / Projects
 
-<img src="https://raw.githubusercontent.com/JonathanRibeiroSilva/JonathanRibeiroSilva/main/assets/hubitat.svg" height="120" alt="Hubitat"/>
+<img src="https://raw.githubusercontent.com/JonathanRibeiroSilva/JonathanRibeiroSilva/main/assets/monitoramento-climatico.svg" height="96" alt="monitoramento-climatico"/>
 
-### [Hubitat](https://github.com/JonathanRibeiroSilva/Hubitat) — self-hosted 3D collaboration platform
+### monitoramento-climatico — natural-disaster alert bot
 
 <table>
-<tr><td><sub><b>Role</b></sub></td><td><sub>Sole author — architecture, server and 3D client</sub></td></tr>
-<tr><td><sub><b>Scale</b></sub></td><td><sub>7 containers · one <code>docker compose up</code></sub></td></tr>
-<tr><td><sub><b>Stack</b></sub></td><td><sub>TypeScript · NestJS · Three.js · LiveKit · PostgreSQL</sub></td></tr>
-<tr><td><sub><b>Security</b></sub></td><td><sub>Client-authoritative movement; audience resolved on the server</sub></td></tr>
-<tr><td><sub><b>License</b></sub></td><td><sub>MIT · self-hosted, zero telemetry</sub></td></tr>
+<tr><td><sub><b>Role</b></sub></td><td><sub>Sole author — data sources, alert rules and delivery</sub></td></tr>
+<tr><td><sub><b>Scale</b></sub></td><td><sub>15 public data sources · 600+ offline tests · runs every 2 min under 150 MB of RAM</sub></td></tr>
+<tr><td><sub><b>Stack</b></sub></td><td><sub>Python 3.10+ (standard library only) · Telegram Bot API · systemd · GitHub Actions</sub></td></tr>
+<tr><td><sub><b>Security</b></sub></td><td><sub>Tokens scrubbed from error logs · bounded responses · read-only deploy key</sub></td></tr>
+<tr><td><sub><b>Access</b></sub></td><td><sub>Private repository</sub></td></tr>
 </table>
 
-Video calls put everyone in one rectangle and give the floor to one person at a time. Hubitat
-replaces that with a **place**: a 3D room your team walks around in, where you hear the people near
-you, drift over to a conversation and step away from it — like a physical office. Spatial voice and
-video with distance falloff and directional panning, authored zones (private, spotlight, portal), a
-built-in map editor, and collaborative objects that outlive the meeting.
+A phone alert depends on where the phone is and on one channel working. This bot watches the
+municipalities I choose — by IBGE code, no GPS — and reads the official warnings (Civil Defense,
+INMET) next to measured data: rainfall, wind gusts, fire hotspots, lightning and river flow. It also
+sends a daily Brazil-and-world summary at 08:00.
 
-The whole thing runs on **your own hardware**. There is no hosted plan, no account on somebody
-else's server, and no telemetry.
+It is a **second channel on purpose**. It does not replace the official alerts; it makes sure the
+warning still reaches me if the first one doesn't.
 
 > [!IMPORTANT]
-> **The security decision that defines the project** — movement is client-authoritative, so a
-> tampered client walks through walls. What it **cannot** do is escape the server: interest, zone
-> occupancy and audience resolution are all computed server-side from the reported position. Lying
-> about where you are does not put you inside a private conversation.
-> Chat and audio call the **same** `resolveAudience()` — there is no distance check in the chat code,
-> so the two surfaces cannot drift apart. Roles live in a single capability matrix, read by the HTTP
-> guard, the WebSocket dispatcher and the client that draws the buttons.
+> **The decision that defines the project** — official warnings pass through untouched. Anything the
+> bot computes itself uses fixed thresholds and says so in the message: *measured by the bot, not an
+> official warning*. Each alert arrives **once** and comes back only if its level changes or it is
+> cancelled, so the chat stays quiet enough to be read. Messages are written for low reading
+> proficiency: the level, what, where, when, what to do and the emergency numbers.
 
 ```text
-  client                    client                    client
-  patched build             browser                   browser
-      │                         │                         │
-      └─────────────────────────┴─────────────────────────┘
-                                │  reported position — lying is allowed here
-  ╔═════════════════════════════▼════════════════════════════════════════╗
-  ║ SERVER  —  authoritative                                             ║
+   official warnings                    measured data
+   Civil Defense (CAP) · INMET          rain · wind · fire · lightning · rivers
+       │                                       │
+       └───────────────────┬───────────────────┘
+                           │  HTTPS  ·  public data  ·  15 sources
+  ╔════════════════════════▼═════════════════════════════════════════════╗
+  ║ BOT  —  one short run every 2 min  —  under 150 MB of RAM            ║
   ║                                                                      ║
-  ║   resolveAudience()   interest · zone occupancy · who hears whom,    ║
-  ║                       all computed server-side from the position     ║
-  ║                       the client reported                            ║
-  ║                                    │                                 ║
-  ║                    ┌───────────────┴───────────────┐                 ║
-  ║                    ▼                               ▼                 ║
-  ║                  chat                        audio + video           ║
-  ║                                                                      ║
-  ║   the SAME function — there is no distance check in the chat code,   ║
-  ║   so the two surfaces cannot drift apart                             ║
+  ║   official warning   ──►  passes through untouched                   ║
+  ║   measured data      ──►  fixed thresholds  ──►  computed alert      ║
+  ║                           labelled: not an official warning          ║
+  ║                                     │                                ║
+  ║                                     ▼                                ║
+  ║   dedup   sends only: new · level up · level down · cancelled        ║
   ╚══════════════════════════════════════════════════════════════════════╝
-     a tampered client walks through walls; what it cannot do is escape
-     the server — lying about where it stands never puts it inside a
-     private conversation
+                                 ┊  Bot API — one message per alert
+  ╔══════════════════════════════▼═══════════════════════════════════════╗
+  ║ TELEGRAM  —  the bot's own topic in the group  —  SECOND CHANNEL     ║
+  ║                                                                      ║
+  ║   level · what · where · when · what to do · emergency numbers       ║
+  ║   written for low reading proficiency                                ║
+  ╚══════════════════════════════════════════════════════════════════════╝
+     it never replaces the official alerts (SMS 40199, cell broadcast);
+     it makes sure the warning still reaches me if the first one fails
 ```
 
 <p>
-  <img height="34" alt="TypeScript" src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/typescript/typescript-original.svg"/>&nbsp;
-  <img height="34" alt="React" src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/react/react-original.svg"/>&nbsp;
-  <img height="34" alt="Three.js" src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/threejs/threejs-original.svg"/>&nbsp;
-  <img height="34" alt="NestJS" src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/nestjs/nestjs-original.svg"/>&nbsp;
-  <img height="34" alt="PostgreSQL" src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/postgresql/postgresql-original.svg"/>&nbsp;
-  <img height="34" alt="Docker" src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/docker/docker-original.svg"/>&nbsp;
-  <code>LiveKit</code> <code>WebRTC</code> <code>Yjs CRDT</code> <code>Rapier</code> <code>pg-boss</code> <code>MinIO</code> <code>Argon2</code>
+  <img height="34" alt="Python" src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/python/python-original.svg"/>&nbsp;
+  <img height="34" alt="Telegram" src="https://cdn.simpleicons.org/telegram"/>&nbsp;
+  <img height="34" alt="GitHub Actions" src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/githubactions/githubactions-original.svg"/>&nbsp;
+  <code>systemd</code> <code>CAP</code> <code>GOES-19 GLM</code> <code>healthchecks.io</code>
 </p>
-
-<a href="https://github.com/JonathanRibeiroSilva/Hubitat"><img alt="Source code" src="https://img.shields.io/badge/Source--code-000000?style=for-the-badge&logo=github&logoColor=39FF5E"/></a> <a href="https://github.com/JonathanRibeiroSilva/Hubitat/blob/main/docs/architecture.md"><img alt="Architecture" src="https://img.shields.io/badge/Architecture_%2B_ADRs-000000?style=for-the-badge&logo=readthedocs&logoColor=00D4FF"/></a> <a href="https://github.com/JonathanRibeiroSilva/Hubitat#self-hosting"><img alt="Self-hosted" src="https://img.shields.io/badge/docker_compose_up-000000?style=for-the-badge&logo=docker&logoColor=FF2EC4"/></a>
 
 <img src="https://raw.githubusercontent.com/JonathanRibeiroSilva/JonathanRibeiroSilva/main/assets/cyph3r-x.png" height="88" alt="Cyph3r X"/>
 
